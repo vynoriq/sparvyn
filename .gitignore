@@ -1,0 +1,4 @@
+/target
+/tools/build.log
+*.exe
+/tools/locked_build.sh

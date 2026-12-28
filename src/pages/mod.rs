@@ -1,0 +1,14 @@
+pub mod boost;
+pub mod cleaner;
+pub mod disk;
+pub mod hardware;
+pub mod health;
+pub mod heavy;
+pub mod home;
+pub mod search;
+pub mod settings;
+pub mod startup;
+pub mod tasks;
+pub mod tweaks;
+pub mod undo;
+pub mod uninstall;
