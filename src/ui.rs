@@ -182,6 +182,7 @@ pub mod ic {
     pub const BACK: char = '\u{E72B}';
     pub const MEMORY: char = '\u{E964}';
     pub const BOLT: char = '\u{E945}';
+    pub const LIVE: char = '\u{E7F4}';
 }
 
 /// A rounded card with a title line.

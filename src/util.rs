@@ -6,6 +6,11 @@ use std::sync::{Arc, Mutex};
 
 /// Product name shown in the window and the sidebar. Change it here only.
 pub const APP_NAME: &str = "Sparvyn Pro";
+
+/// Set while taking a `--shot` picture: the mouse is ignored so the picture is not moved by it.
+pub static SHOT_MODE: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+/// `--film DIR --frames N`: render the Live PC 3D as a vertical 1080x1920 film, one picture per frame.
+pub static FILM: std::sync::OnceLock<(std::path::PathBuf, u32)> = std::sync::OnceLock::new();
 pub const APP_VERSION: &str = env!("CARGO_PKG_VERSION");
 /// Folder under %LOCALAPPDATA% that holds the undo journal, settings and score history.
 pub const DATA_DIR: &str = "Vynoriq\\Sparvyn";

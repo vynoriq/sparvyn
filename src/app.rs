@@ -11,6 +11,7 @@ use std::sync::{Arc, Mutex};
 #[derive(Clone, Copy, PartialEq, Eq, Debug, Serialize, Deserialize)]
 pub enum Page {
     Home,
+    Live,
     Startup,
     Cleaner,
     Disk,
@@ -27,8 +28,9 @@ pub enum Page {
 }
 
 impl Page {
-    pub const NAV: [(Page, char, &'static str); 14] = [
+    pub const NAV: [(Page, char, &'static str); 15] = [
         (Page::Home, ic::SPEED, "Speed score"),
+        (Page::Live, ic::LIVE, "Live PC"),
         (Page::Startup, ic::POWER, "Startup"),
         (Page::Cleaner, ic::BROOM, "Cleaner"),
         (Page::Disk, ic::DRIVE, "Disk space"),
@@ -53,6 +55,7 @@ impl Page {
             "tasks" => Page::Tasks,
             "boost" | "game" => Page::Boost,
             "heavy" => Page::Heavy,
+            "live" => Page::Live,
             "tweaks" | "privacy" => Page::Tweaks,
             "health" | "safety" => Page::Health,
             "hardware" => Page::Hardware,
@@ -199,6 +202,7 @@ pub struct App {
     tasks: pages::tasks::TasksPage,
     boost: pages::boost::BoostPage,
     heavy: pages::heavy::HeavyPage,
+    live: pages::livepc::LivePage,
     tweaks: pages::tweaks::TweaksPage,
     health: pages::health::HealthPage,
     hardware: pages::hardware::HardwarePage,
@@ -253,6 +257,7 @@ impl App {
             uninstall: Default::default(),
             tasks: Default::default(),
             heavy: Default::default(),
+            live: Default::default(),
             boost: Default::default(),
             tweaks: Default::default(),
             health: Default::default(),
@@ -467,6 +472,7 @@ impl eframe::App for App {
                 Page::Tasks => self.tasks.ui(ui, sh),
                 Page::Boost => self.boost.ui(ui, sh),
                 Page::Heavy => self.heavy.ui(ui, sh),
+                Page::Live => self.live.ui(ui, sh),
                 Page::Tweaks => self.tweaks.ui(ui, sh),
                 Page::Health => self.health.ui(ui, sh),
                 Page::Hardware => self.hardware.ui(ui, sh),

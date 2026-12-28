@@ -1,10 +1,13 @@
 pub mod boost;
 pub mod cleaner;
 pub mod disk;
+pub mod gl3d;
 pub mod hardware;
 pub mod health;
 pub mod heavy;
 pub mod home;
+pub mod livepc;
+pub mod pcmodel;
 pub mod search;
 pub mod settings;
 pub mod startup;

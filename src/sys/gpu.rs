@@ -12,6 +12,8 @@ pub struct GpuSampler {
     query: isize,
     counter: isize,
     primed: bool,
+    /// Whole-card use in percent from the last sample (the busiest engine type, summed over programs).
+    pub total: f32,
 }
 
 // The PDH handles are only used from the thread that owns the sampler.
@@ -30,7 +32,7 @@ impl GpuSampler {
                 PdhCloseQuery(q as _);
                 return None;
             }
-            Some(Self { query: q, counter: c, primed: false })
+            Some(Self { query: q, counter: c, primed: false, total: 0.0 })
         }
     }
 
@@ -79,6 +81,13 @@ impl GpuSampler {
                 let eng = name.rsplit("engtype_").next().unwrap_or("").to_string();
                 *per.entry(pid).or_default().entry(eng).or_default() += v;
             }
+            let mut eng: HashMap<&str, f64> = HashMap::new();
+            for m in per.values() {
+                for (k, v) in m {
+                    *eng.entry(k.as_str()).or_default() += v;
+                }
+            }
+            self.total = eng.values().cloned().fold(0.0, f64::max).min(100.0) as f32;
             for (pid, m) in per {
                 let mx = m.values().cloned().fold(0.0, f64::max);
                 out.insert(pid, mx.min(100.0) as f32);

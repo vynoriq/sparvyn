@@ -128,20 +128,6 @@ pub fn gather(prog: &crate::util::Progress) -> Info {
         Ok(d) => i.disks = d,
         Err(e) => i.disk_err = Some(e),
     }
-    prog.set("Graphics card...");
-    let mut g = nvidia();
-    if let Ok(vc) = ps::list::<Gpu>("Get-CimInstance Win32_VideoController | %{ [pscustomobject]@{Name=$_.Name;Driver=$_.DriverVersion;Date=$(if($_.DriverDate){$_.DriverDate.ToString('yyyy-MM-dd')}else{''})} }") {
-        for v in vc {
-            if let Some(n) = g.iter_mut().find(|x| v.name.contains(&x.name) || x.name.contains(&v.name)) {
-                n.date = v.date;
-            } else {
-                g.push(v);
-            }
-        }
-    }
-    i.gpus = g;
-    prog.set("Memory sticks...");
-    i.ram = ps::list("Get-CimInstance Win32_PhysicalMemory | %{ [pscustomobject]@{Capacity=[uint64]$_.Capacity;Speed=[uint32]$_.Speed;Configured=[uint32]$_.ConfiguredClockSpeed;Maker=\"$($_.Manufacturer)\".Trim();Part=\"$($_.PartNumber)\".Trim();Slot=$_.DeviceLocator} }").unwrap_or_default();
     prog.set("Drivers...");
     i.problems = ps::list("Get-CimInstance Win32_PnPEntity | ?{$_.ConfigManagerErrorCode -ne 0 -and $_.ConfigManagerErrorCode -ne 22} | %{ [pscustomobject]@{Name=\"$($_.Name)\";Code=[uint32]$_.ConfigManagerErrorCode;Class=\"$($_.PNPClass)\"} }").unwrap_or_default();
     i.drivers = ps::list("Get-CimInstance Win32_PnPSignedDriver | ?{$_.DeviceClass -in 'DISPLAY','NET','MEDIA','BLUETOOTH','HDC','SCSIADAPTER' -and $_.DriverProviderName -ne 'Microsoft'} | %{ [pscustomobject]@{Name=\"$($_.DeviceName)\";Class=\"$($_.DeviceClass)\";Version=\"$($_.DriverVersion)\";Date=$(if($_.DriverDate){([datetime]$_.DriverDate).ToString('yyyy-MM-dd')}else{''})} } | sort Class,Name -Unique").unwrap_or_default();
@@ -149,10 +135,6 @@ pub fn gather(prog: &crate::util::Progress) -> Info {
     i.os = ps::one("$o=Get-CimInstance Win32_OperatingSystem; $h=@(Get-HotFix | ?{$_.InstalledOn} | sort InstalledOn -Descending | select -First 5 | %{ \"$($_.HotFixID)  $($_.InstalledOn.ToString('yyyy-MM-dd'))\" }); [pscustomobject]@{Caption=$o.Caption;Version=(Get-ItemProperty 'HKLM:\\SOFTWARE\\Microsoft\\Windows NT\\CurrentVersion').DisplayVersion;Build=$o.BuildNumber;Installed=$o.InstallDate.ToString('yyyy-MM-dd');Hotfixes=$h}").unwrap_or_default();
     i.reboot_pending = reg::key_exists(Hive::Hklm, "SOFTWARE\\Microsoft\\Windows\\CurrentVersion\\WindowsUpdate\\Auto Update\\RebootRequired")
         || reg::key_exists(Hive::Hklm, "SOFTWARE\\Microsoft\\Windows\\CurrentVersion\\Component Based Servicing\\RebootPending");
-    let sys = sysinfo::System::new_with_specifics(sysinfo::RefreshKind::nothing().with_cpu(sysinfo::CpuRefreshKind::nothing()));
-    i.cpu = sys.cpus().first().map(|c| c.brand().trim().to_string()).unwrap_or_default();
-    let comps = sysinfo::Components::new_with_refreshed_list();
-    i.temps = comps.list().iter().filter_map(|c| c.temperature().filter(|t| *t > 0.0).map(|t| (c.label().to_string(), t))).collect();
     i
 }
 
@@ -197,12 +179,16 @@ impl HardwarePage {
             self.updates = Some(u);
         }
         ui::page_header(ui, "Hardware & updates", "Disk health, temperatures, graphics card, memory, drivers and Windows Update, in one place. Reading only.");
-        let Some(i) = self.info.clone() else {
-            ui::spinner_line(ui, &self.job.progress());
-            return;
-        };
+        let lv = crate::sys::live::get(&ctx);
         egui::ScrollArea::vertical().auto_shrink([false; 2]).show(ui, |ui| {
             let p = ui::pal(ui);
+            ui::section(ui, "Processor, graphics, memory and motherboard");
+            crate::pages::livepc::parts_cards(ui, &lv);
+            ui.add_space(8.0);
+            let Some(i) = self.info.clone() else {
+                ui::spinner_line(ui, &self.job.progress());
+                return;
+            };
             ui::section(ui, "Disks");
             if let Some(e) = &i.disk_err {
                 ui::status_line(ui, Tone::Warn, e);
@@ -237,54 +223,6 @@ impl HardwarePage {
                         }
                     });
             }) }).collect();
-            ui::flow(ui, 330.0, cells);
-            ui.add_space(8.0);
-            ui::section(ui, "Processor, graphics and memory");
-            let mut cells: Vec<ui::Cell<'_>> = Vec::new();
-            cells.push(Box::new(|ui: &mut Ui, w: f32| {
-                ui::cell_card(ui, w, |ui| {
-                    ui.label(ui::semibold("Processor", 15.0));
-                    ui.label(&i.cpu);
-                    if i.temps.is_empty() {
-                        ui::small(ui, "Windows does not report processor temperature on this PC without the maker's tool.");
-                    }
-                    for (l, t) in &i.temps {
-                        ui.label(format!("{l}: {t:.0} °C"));
-                    }
-                });
-            }));
-            for g in &i.gpus {
-                cells.push(Box::new(move |ui: &mut Ui, w: f32| {
-                    ui::cell_card(ui, w, |ui| {
-                        ui.label(ui::semibold(&g.name, 15.0));
-                        ui::small(ui, format!("Driver {}{}", g.driver, if g.date.is_empty() { String::new() } else { format!("  ·  {}", g.date) }));
-                        if let Some(t) = g.temp {
-                            let tone = if t > 85.0 { Tone::Bad } else if t > 75.0 { Tone::Warn } else { Tone::Good };
-                            ui::status_line(ui, tone, &format!("Temperature {t:.0} °C"));
-                        }
-                        if let (Some(u), Some(mu), Some(mt)) = (g.util, g.mem_used, g.mem_total) {
-                            ui.label(format!("In use {u:.0}%  ·  video memory {:.1} of {:.1} GB", mu / 1024.0, mt / 1024.0));
-                        }
-                    });
-                }));
-            }
-            cells.push(Box::new(|ui: &mut Ui, w: f32| {
-                ui::cell_card(ui, w, |ui| {
-                    let total: u64 = i.ram.iter().map(|r| r.capacity).sum();
-                    ui.label(ui::semibold(format!("Memory  {}", fmt_bytes(total)), 15.0));
-                    for r in &i.ram {
-                        ui.label(RichText::new(format!("{}: {} {} {}  ·  {} MT/s", r.slot, fmt_bytes(r.capacity), r.maker, r.part, if r.configured > 0 { r.configured } else { r.speed })).small());
-                    }
-                    if let Some(r) = i.ram.first() {
-                        if r.configured > 0 && r.speed > r.configured + 200 {
-                            ui::status_line(ui, Tone::Info, &format!("RAM runs at {} but is rated {} MT/s. Turning on XMP/EXPO in the BIOS can make it faster.", r.configured, r.speed));
-                        }
-                    }
-                    if i.ram.len() == 1 {
-                        ui::small(ui, "One memory stick: a second matching stick (dual channel) is often faster.");
-                    }
-                });
-            }));
             ui::flow(ui, 330.0, cells);
             ui.add_space(8.0);
             ui::section(ui, "Windows Update");

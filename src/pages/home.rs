@@ -320,7 +320,15 @@ impl HomePage {
                     if let Some(s) = &latest {
                         let ram = s.ram_pct();
                         let f = s.c_free_pct();
-                        ui::stats(ui, 200.0, vec![
+                        let lv = crate::sys::live::get(&ctx);
+                        let gpu = lv.gpus.first().map(|g| {
+                            let mut v = format!("{:.0}%", g.util.unwrap_or(0.0));
+                            if let Some(t) = g.temp {
+                                v += &format!("  ·  {t:.0} °C");
+                            }
+                            (v, Some(if g.temp.unwrap_or(0.0) > 80.0 { Tone::Warn } else { Tone::Good }))
+                        });
+                        let mut tiles = vec![
                             ("RAM in use", format!("{ram:.0}%  ·  {}", fmt_bytes(s.ram_used)), Some(if ram > 70.0 { Tone::Warn } else { Tone::Good })),
                             ("Processor at rest", format!("{:.1}%", s.cpu_idle_pct), Some(if s.cpu_idle_pct > 15.0 { Tone::Warn } else { Tone::Good })),
                             ("Startup programs", s.startup_on.to_string(), Some(if s.startup_on > 10 { Tone::Warn } else { Tone::Good })),
@@ -329,7 +337,12 @@ impl HomePage {
                             ("Running processes", s.processes.to_string(), None),
                             ("Junk files", fmt_bytes(s.junk), Some(if s.junk > 3 << 30 { Tone::Warn } else { Tone::Good })),
                             ("Disk write speed", format!("{:.0} MB/s", s.disk_write_mbs), None),
-                        ]);
+                        ];
+                        if let Some((v, tone)) = gpu {
+                            tiles.push(("Graphics card now", v, tone));
+                            tiles.push(("Processor now", format!("{:.0}%{}", lv.cpu_total, lv.cpu_ghz.map(|g| format!("  ·  {g:.2} GHz")).unwrap_or_default()), None));
+                        }
+                        ui::stats(ui, 200.0, tiles);
                     }
                 });
             });

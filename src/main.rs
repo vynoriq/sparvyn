@@ -33,6 +33,14 @@ fn main() -> eframe::Result<()> {
                 i += 1;
                 let _ = util::START_SCAN.set(args[i].clone());
             }
+            "--film" if i + 1 < args.len() => {
+                i += 1;
+                let frames = args.iter().position(|a| a == "--frames").and_then(|k| args.get(k + 1)).and_then(|v| v.parse().ok()).unwrap_or(600);
+                let _ = std::fs::create_dir_all(&args[i]);
+                let _ = util::FILM.set((args[i].clone().into(), frames));
+                start = app::Page::Live;
+                util::SHOT_MODE.store(true, std::sync::atomic::Ordering::Relaxed);
+            }
             "--wait" if i + 1 < args.len() => {
                 i += 1;
                 wait = args[i].parse().unwrap_or(6.0);
@@ -66,6 +74,9 @@ fn main() -> eframe::Result<()> {
         opts,
         Box::new(move |cc| {
             let mut a = app::App::new(cc, start, force_dark);
+            if shot.is_some() {
+                util::SHOT_MODE.store(true, std::sync::atomic::Ordering::Relaxed);
+            }
             a.shot = shot.map(|p| (p, wait, false));
             if practice_forced {
                 util::set_dry_run(true);
